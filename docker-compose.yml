@@ -1,0 +1,22 @@
+version: "3.8"
+
+services:
+  sprinkler-mas:
+    build: .
+    container_name: sprinkler-mas
+    restart: unless-stopped
+    volumes:
+      - /DATA/sprinkler-mas/data:/data
+      - /DATA:/workspace
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_USER_ID=${TELEGRAM_USER_ID}
+      - GONKA_API_KEY=${GONKA_API_KEY}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - WORKSPACE=/workspace
+      - AUTO_CONTINUE_TIMEOUT=60
+      - MAX_TOKENS=8000
+      - MAX_TURNS=100
+      - CONTEXT_WINDOW=60000
