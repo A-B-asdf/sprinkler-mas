@@ -81,6 +81,20 @@ def init_db():
             created_at TEXT
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS subagents (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          subagent_id TEXT UNIQUE NOT NULL,
+          parent_session_id TEXT NOT NULL,
+          session_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          task TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'idle',
+          created_at TEXT,
+          updated_at TEXT,
+          last_error TEXT
+        )
+    """)
     conn.commit()
     conn.close()
 
@@ -399,6 +413,24 @@ async def tool_git(command: str, workdir: str = None) -> str:
     cwd = workdir or WORKSPACE
     return await tool_terminal(f"git {command}", cwd)
 
+
+async def tool_spawn_subagent(task: str, role: str = "general", subagent_id: str = None,
+                              _parent_session_id: str = None, _system_prompt: str = None,
+                              _provider_config: dict = None, _workdir: str = None,
+                              _depth: int = 0) -> str:
+    """Spawn or reuse an isolated child agent session for a delegated task."""
+    from subagents import spawn_subagent
+    return await spawn_subagent(
+        task=task,
+        role=role,
+        subagent_id=subagent_id,
+        _parent_session_id=_parent_session_id,
+        _system_prompt=_system_prompt,
+        _provider_config=_provider_config,
+        _workdir=_workdir,
+        _depth=_depth,
+    )
+
 # Tool registry
 TOOLS = {
     "terminal": tool_terminal,
@@ -409,6 +441,7 @@ TOOLS = {
     "list_files": tool_list_files,
     "web_search": tool_web_search,
     "git": tool_git,
+    "spawn_subagent": tool_spawn_subagent,
 }
 
 TOOL_SCHEMAS = [
@@ -531,6 +564,22 @@ TOOL_SCHEMAS = [
                     "workdir": {"type": "string", "description": "Repository path (optional)"}
                 },
                 "required": ["command"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "spawn_subagent",
+            "description": "Spawn or reuse an isolated subagent session. Returns the subagent final response; no artifacts or summaries are produced.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task": {"type": "string", "description": "Task for the subagent"},
+                    "role": {"type": "string", "description": "Subagent role (currently informational; default: general)"},
+                    "subagent_id": {"type": "string", "description": "Existing subagent id to reuse (optional)"}
+                },
+                "required": ["task"]
             }
         }
     },
@@ -769,6 +818,7 @@ async def run_agent(
     workdir: str = None,
     on_message=None,
     on_tool_call=None,
+    subagent_depth: int = 0,
 ):
     """
     Main agent loop with proper tool-calling.
@@ -840,6 +890,12 @@ async def run_agent(
                         # Resolve relative paths against session workspace
                         if "path" in fn_args and not fn_args["path"].startswith("/"):
                             fn_args["path"] = os.path.join(session_workspace, fn_args["path"])
+                    elif fn_name == "spawn_subagent":
+                        fn_args["_parent_session_id"] = session_id
+                        fn_args["_system_prompt"] = system_prompt
+                        fn_args["_provider_config"] = provider_config
+                        fn_args["_workdir"] = session_workspace
+                        fn_args["_depth"] = subagent_depth
                     result = await tool_fn(**fn_args)
                 except Exception as e:
                     result = f"Tool error: {e}"
