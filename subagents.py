@@ -6,27 +6,6 @@ from datetime import datetime
 
 MAX_SUBAGENT_DEPTH = 2
 
-ROLE_INSTRUCTIONS = {
-    "general": "You are a general delegated agent. Complete the assigned work and return the useful result to the parent agent.",
-    "file-worker": "You are a file-worker subagent. Focus on reading, editing, and verifying files in the workspace. Return changed paths, verification results, and blockers.",
-    "researcher": "You are a researcher subagent. Focus on gathering and checking information. Return concise findings, sources or file paths inspected, uncertainty, and blockers.",
-    "reviewer": "You are a reviewer subagent. Verify another agent's result before the parent asks the user. Look for correctness, missing requirements, failed tests, and fixable follow-up work. Return a clear verdict and concrete feedback.",
-}
-
-
-def build_subagent_system_prompt(parent_system_prompt: str | None, role: str = "general") -> str:
-    """Layer role-specific instructions over the parent agent's policy."""
-    base = parent_system_prompt or "You are Sprinkler MAS — a powerful autonomous AI agent running on Sprinkler Agent System."
-    role_key = role if role in ROLE_INSTRUCTIONS else "general"
-    return (
-        f"{base.rstrip()}\n\n"
-        "## Current delegated role\n"
-        f"Role: {role}\n"
-        f"{ROLE_INSTRUCTIONS[role_key]}\n\n"
-        "Your intermediate tool use remains isolated from the parent session automatically; "
-        "the parent will receive only your final response as the tool result."
-    )
-
 
 def init_subagents_db(db_path: str) -> None:
     """Create the subagent registry table if it does not exist."""
@@ -138,7 +117,7 @@ async def spawn_subagent(
     model = provider_config.get("model", "")
     provider = provider_config.get("name", provider_config.get("provider", ""))
     workdir = _workdir or agent.WORKSPACE
-    system_prompt = build_subagent_system_prompt(_system_prompt, role)
+    system_prompt = _system_prompt or "You are a helpful subagent. Complete the delegated task and return a concise final answer."
 
     if subagent_id:
         row = _get_registry_row(db_path, subagent_id)
